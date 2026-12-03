@@ -539,6 +539,13 @@
 
     if (state.day > 10) unlockAchievement('survivor_10');
 
+    // A-share T+1: unlock all shares bought yesterday
+    for (const id of Object.keys(state.positions)) {
+      if (state.positions[id]) {
+        state.positions[id].todayBought = 0;
+      }
+    }
+
     // Reset daily reference prices with occasional overnight gaps
     const hasOvernightEvent = Math.random() < 0.45;
     const overnightBias = hasOvernightEvent ? (Math.random() - 0.48) * 0.05 : 0;
@@ -722,13 +729,14 @@
     }
 
     state.cash -= totalCost;
-    const prev = state.positions[stock.id] || { shares: 0, avgCost: 0, boughtOnDip: false };
+    const prev = state.positions[stock.id] || { shares: 0, todayBought: 0, avgCost: 0, boughtOnDip: false };
     const newShares = prev.shares + shares;
     const newAvg = (prev.shares * prev.avgCost + totalCost) / newShares;
     const dayPct = (stock.price - stock.prevClose) / stock.prevClose;
 
     state.positions[stock.id] = {
       shares: newShares,
+      todayBought: (prev.todayBought || 0) + shares,
       avgCost: newAvg,
       boughtOnDip: prev.boughtOnDip || dayPct <= -0.05,
     };
@@ -751,6 +759,12 @@
     return true;
   }
 
+  function getAvailableShares(stockId) {
+    const pos = state.positions[stockId];
+    if (!pos) return 0;
+    return Math.max(0, pos.shares - (pos.todayBought || 0));
+  }
+
   function executeSell(stock, shares) {
     if (state.gameOver) return false;
     const pos = state.positions[stock.id];
@@ -758,8 +772,13 @@
       showToast(`当前没有 ${stock.name} 的持仓`, 'warn');
       return false;
     }
-    if (shares <= 0 || shares > pos.shares) {
-      showToast(`可卖股数不足（当前持仓 ${pos.shares} 股）`, 'warn');
+    const available = getAvailableShares(stock.id);
+    if (available <= 0) {
+      showToast(`A股 T+1 制度：${stock.name} 今日买入的股份需次日开盘后方可卖出！`, 'warn');
+      return false;
+    }
+    if (shares <= 0 || shares > available) {
+      showToast(`可卖股数不足（总持仓 ${pos.shares} 股，今日可卖 ${available} 股）`, 'warn');
       return false;
     }
     if (stock.limitStatus === -1) {
@@ -824,8 +843,13 @@
       label = condition === 'lte' ? '低吸买入' : '追涨买入';
     } else {
       const pos = state.positions[stock.id];
+      const available = getAvailableShares(stock.id);
       if (!pos || pos.shares < shares) {
         showToast('持仓不足，无法下达卖出条件单', 'warn');
+        return;
+      }
+      if (available < shares) {
+        showToast(`A股 T+1 限制：当前仅 ${available} 股今日可卖，无法挂单 ${shares} 股`, 'warn');
         return;
       }
       condition = targetPrice >= stock.price ? 'gte' : 'lte';
@@ -891,7 +915,20 @@
     const pct = (pnl / INITIAL_CASH) * 100;
 
     document.getElementById('day-display').textContent = `第 ${Math.min(state.day, MAX_DAYS)} / ${MAX_DAYS} 天`;
-    document.getElementById('time-display').textContent = getGameTimeStr();
+    const ratio = state.tickInDay / TICKS_PER_DAY;
+    const sessionTag = ratio < 0.5 ? '早盘' : ratio < 0.88 ? '午盘' : '尾盘';
+    document.getElementById('time-display').textContent = `${getGameTimeStr()} ${sessionTag}`;
+
+    // Simulated SSE Composite Index based on all stocks
+    const avgPct =
+      state.stocks.reduce((acc, s) => acc + (s.price - s.prevClose) / s.prevClose, 0) / state.stocks.length;
+    const sseVal = 3300 * (1 + avgPct);
+    const sseEl = document.getElementById('sse-index');
+    if (sseEl) {
+      const pctNum = avgPct * 100;
+      sseEl.textContent = `上证 ${sseVal.toFixed(2)} ${pctNum >= 0 ? '+' : ''}${pctNum.toFixed(2)}%`;
+      sseEl.className = `sentiment-badge mono ${pctNum > 0 ? 'up' : pctNum < 0 ? 'down' : 'neutral'}`;
+    }
 
     const daysUntilExpense = EXPENSE_INTERVAL_DAYS - ((state.day - 1) % EXPENSE_INTERVAL_DAYS);
     document.getElementById('expense-display').textContent = `${daysUntilExpense}天后 -¥${EXPENSE_AMOUNT.toLocaleString()}`;
@@ -1381,8 +1418,7 @@
     const maxBuy = Math.floor(state.cash / (s.price * (1 + COMMISSION_RATE)) / 100) * 100;
     document.getElementById('max-buy-hint').textContent = `可买 ${Math.max(0, maxBuy)} 股`;
 
-    const pos = state.positions[s.id];
-    const maxSell = pos ? pos.shares : 0;
+    const maxSell = getAvailableShares(s.id);
     document.getElementById('max-sell-hint').textContent = `可卖 ${maxSell} 股`;
   }
 
@@ -1401,6 +1437,7 @@
       posTbody.innerHTML = posIds
         .map((id) => {
           const pos = state.positions[id];
+          const available = getAvailableShares(id);
           const s = state.stocks.find((x) => x.id === id);
           const mktVal = pos.shares * s.price;
           const pnl = mktVal - pos.shares * pos.avgCost;
@@ -1409,7 +1446,7 @@
           return `
             <tr>
               <td><strong>${s.name}</strong> <span class="hint mono">${s.id}</span></td>
-              <td class="mono">${pos.shares}</td>
+              <td class="mono">${pos.shares} / <span class="${available > 0 ? '' : 'warn'}">${available}</span></td>
               <td class="mono">¥${pos.avgCost.toFixed(2)}</td>
               <td class="mono ${cls}">¥${s.price.toFixed(2)}</td>
               <td class="mono">${formatMoney(mktVal)}</td>
@@ -1430,8 +1467,8 @@
         btn.addEventListener('click', () => {
           const id = btn.getAttribute('data-tp');
           const s = state.stocks.find((x) => x.id === id);
-          const pos = state.positions[id];
-          if (s && pos) placeConditionOrder(s, 'sell', round2(s.price * 1.05), pos.shares);
+          const avail = getAvailableShares(id);
+          if (s) placeConditionOrder(s, 'sell', round2(s.price * 1.05), avail);
         });
       });
 
@@ -1439,8 +1476,8 @@
         btn.addEventListener('click', () => {
           const id = btn.getAttribute('data-sl');
           const s = state.stocks.find((x) => x.id === id);
-          const pos = state.positions[id];
-          if (s && pos) placeConditionOrder(s, 'sell', round2(s.price * 0.97), pos.shares);
+          const avail = getAvailableShares(id);
+          if (s) placeConditionOrder(s, 'sell', round2(s.price * 0.97), avail);
         });
       });
 
@@ -1448,8 +1485,8 @@
         btn.addEventListener('click', () => {
           const id = btn.getAttribute('data-sell-all');
           const s = state.stocks.find((x) => x.id === id);
-          const pos = state.positions[id];
-          if (s && pos) executeSell(s, pos.shares);
+          const avail = getAvailableShares(id);
+          if (s) executeSell(s, avail);
         });
       });
     }
@@ -1601,7 +1638,7 @@
         `
         <ul>
           <li><strong>实时波动</strong>：所有股票行情每秒自动跳动，支持 1x / 2x / 5x 加速与暂停（快捷键 <code>Space</code>）。</li>
-          <li><strong>交易规则</strong>：采用爽快的 <strong>T+0</strong> 机制，随时买入随时卖出；100股为1手，注意涨停无法买入、跌停无法卖出！</li>
+          <li><strong>A股 T+1 制度</strong>：当日买入的股票次日开盘后才能卖出（100股=1手）；主板 ±10%、创业板 ±20%、ST ±5%，涨停无法买入、跌停无法卖出！</li>
           <li><strong>生存压力</strong>：初始资金 <strong>¥100,000</strong>，每 3 天需缴纳 <strong>¥2,500</strong> 房租与生活费。</li>
           <li><strong>胜利条件</strong>：资产突破 <strong>¥1,000,000</strong>，或成功存活 <strong>30 天</strong>且保持盈利！</li>
           <li><strong>条件挂单</strong>：可切换“条件挂单”设置低吸买入、止盈或止损单，盘面到达价格自动触发。</li>
@@ -1671,8 +1708,7 @@
         const pct = parseFloat(btn.dataset.pct);
         const s = getActiveStock();
         const maxBuy = Math.floor(state.cash / (s.price * (1 + COMMISSION_RATE)) / 100) * 100;
-        const pos = state.positions[s.id];
-        const maxSell = pos ? pos.shares : 0;
+        const maxSell = getAvailableShares(s.id);
 
         // If user has cash to buy, compute from maxBuy; else if holding, compute from maxSell
         let targetShares = Math.floor((maxBuy * pct) / 100) * 100;

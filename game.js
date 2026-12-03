@@ -64,6 +64,56 @@
       vol: 0.011,
       drift: 0.0001,
     },
+    {
+      id: '688981',
+      name: '中芯半导体',
+      sector: '半导体',
+      tag: '科创芯片 · ±20%',
+      initPrice: 92.60,
+      limitPct: 0.20,
+      vol: 0.015,
+      drift: 0.0003,
+    },
+    {
+      id: '300059',
+      name: '东方券商',
+      sector: '证券金融',
+      tag: '牛市旗手 · ±20%',
+      initPrice: 24.80,
+      limitPct: 0.20,
+      vol: 0.014,
+      drift: 0.0002,
+    },
+    {
+      id: '600036',
+      name: '招商银行',
+      sector: '大金融',
+      tag: '高股息银行 · ±10%',
+      initPrice: 36.40,
+      limitPct: 0.10,
+      vol: 0.005,
+      drift: 0.0002,
+    },
+    {
+      id: '600276',
+      name: '恒瑞医药',
+      sector: '创新药',
+      tag: '医药白马 · ±10%',
+      initPrice: 44.10,
+      limitPct: 0.10,
+      vol: 0.009,
+      drift: 0.0001,
+    },
+    {
+      id: '601899',
+      name: '紫金矿业',
+      sector: '黄金有色',
+      tag: '避险资源 · ±10%',
+      initPrice: 18.90,
+      limitPct: 0.10,
+      vol: 0.010,
+      drift: 0.0002,
+    },
   ];
 
   const NEWS_EVENTS = [
@@ -81,6 +131,16 @@
     { text: '央行宣布降准0.5个百分点，释放长期流动性约1万亿！', sector: 'ALL', impact: 0.008, duration: 14, sentiment: 25, type: 'bull' },
     { text: '外围市场突发暴跌，北向资金早盘大幅净流出！', sector: 'ALL', impact: -0.009, duration: 12, sentiment: -25, type: 'bear' },
     { text: '神秘国家队出手护盘，权重股尾盘异动拉升！', sector: 'ALL', impact: 0.007, duration: 10, sentiment: 18, type: 'bull' },
+    { text: '国产光刻机关键技术迎突破，半导体产业链掀涨停潮！', sector: '半导体', impact: 0.015, duration: 12, sentiment: 14, type: 'bull' },
+    { text: '海外限制半导体设备出口升级，芯片板块短线承压！', sector: '半导体', impact: -0.013, duration: 10, sentiment: -12, type: 'bear' },
+    { text: '两市成交额突破2万亿！券商板块作为牛市旗手暴力拉升！', sector: '证券金融', impact: 0.014, duration: 11, sentiment: 18, type: 'bull' },
+    { text: '监管规范两融业务杠杆，券商板块冲高回落。', sector: '证券金融', impact: -0.011, duration: 10, sentiment: -10, type: 'bear' },
+    { text: '险资举牌高股息银行股，银行板块稳步走强！', sector: '大金融', impact: 0.007, duration: 12, sentiment: 8, type: 'bull' },
+    { text: 'LPR下调预期升温，银行净息差承压小幅回调。', sector: '大金融', impact: -0.006, duration: 9, sentiment: -6, type: 'bear' },
+    { text: '重磅抗癌创新药获批上市，医药板块全线反弹！', sector: '创新药', impact: 0.011, duration: 11, sentiment: 10, type: 'bull' },
+    { text: '新一轮药品集采降价超预期，仿制药与医药股承压！', sector: '创新药', impact: -0.012, duration: 10, sentiment: -10, type: 'bear' },
+    { text: '国际金价再创历史新高，黄金有色板块强势领涨！', sector: '黄金有色', impact: 0.011, duration: 12, sentiment: 8, type: 'bull' },
+    { text: '美元指数强势反弹，国际大宗商品与有色金属集体回调。', sector: '黄金有色', impact: -0.009, duration: 10, sentiment: -7, type: 'bear' },
   ];
 
   const RUMOR_EVENTS = [
@@ -98,6 +158,11 @@
       initial: { text: '【小作文】传闻ST翻身获神秘资本借壳重组，涨停板上封单激增！', sector: '重组概念', impact: 0.018, duration: 6, sentiment: 8, type: 'bull' },
       debunk: { text: '【交易所问询】ST翻身澄清不存在重组计划，获利盘疯狂砸盘！', sector: '重组概念', impact: -0.022, duration: 8, sentiment: -12, type: 'bear' },
       delay: 6,
+    },
+    {
+      initial: { text: '【小作文】传闻东方券商即将与头部券商合并重组，资金疯狂扫货！', sector: '证券金融', impact: 0.016, duration: 6, sentiment: 15, type: 'bull' },
+      debunk: { text: '【官方澄清】东方券商公告：目前无任何并购重组计划！', sector: '证券金融', impact: -0.016, duration: 8, sentiment: -12, type: 'bear' },
+      delay: 7,
     },
   ];
 
@@ -1848,12 +1913,50 @@
     } catch (_) {}
   }
 
+  function createStockInstance(def) {
+    const candles = generateInitialCandles(def.initPrice, def.vol, 45);
+    const lastClose = candles[candles.length - 1].close;
+    return {
+      ...def,
+      price: lastClose,
+      prevClose: lastClose,
+      openPrice: lastClose,
+      dayHigh: lastClose,
+      dayLow: lastClose,
+      candles,
+      currentCandle: {
+        open: lastClose,
+        high: lastClose,
+        low: lastClose,
+        close: lastClose,
+        volume: Math.floor(200 + Math.random() * 400),
+        ticks: 0,
+      },
+      intraday: [{ price: lastClose, vol: 100 }],
+      spark: candles.slice(-20).map((c) => c.close),
+      newsBoost: 0,
+      newsTicks: 0,
+      newsDuration: 1,
+      activeNewsText: '',
+      momentum: 0,
+      regime: 'normal',
+      regimeTicks: 0,
+      limitStatus: 0,
+    };
+  }
+
   function loadGameState() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (!parsed || parsed.gameOver || !Array.isArray(parsed.stocks)) return null;
+      const existingIds = new Set(parsed.stocks.map((s) => s.id));
+      for (const def of STOCK_DEFS) {
+        if (!existingIds.has(def.id)) {
+          parsed.stocks.push(createStockInstance(def));
+        }
+      }
       return parsed;
     } catch (_) {
       return null;

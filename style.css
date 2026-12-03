@@ -348,8 +348,8 @@ body {
 .stock-item {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 4px 8px;
-  padding: 9px 12px;
+  gap: 3px 8px;
+  padding: 7px 10px;
   border-bottom: 1px solid rgba(36, 48, 68, 0.5);
   cursor: pointer;
   transition: background 0.15s;

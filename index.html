@@ -91,7 +91,8 @@
         </div>
 
         <div class="panel-header sub-header">
-          <h2>新闻事件日志</h2>
+          <h2>7×24 突发快讯</h2>
+          <span class="hint">点击直达标的</span>
         </div>
         <div id="news-log" class="news-log">
           <!-- Populated by JS -->
@@ -118,6 +119,14 @@
             <div class="chart-mode-tabs">
               <button class="chart-tab active" data-chart="kline">K线图</button>
               <button class="chart-tab" data-chart="line">分时图</button>
+            </div>
+          </div>
+
+          <div id="chart-catalyst" class="chart-catalyst hidden">
+            <span id="catalyst-badge" class="catalyst-badge">🔥 正在发酵</span>
+            <span id="catalyst-text" class="catalyst-text"></span>
+            <div class="catalyst-progress-wrap">
+              <div id="catalyst-progress" class="catalyst-progress"></div>
             </div>
           </div>
 

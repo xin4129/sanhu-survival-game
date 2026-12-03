@@ -209,6 +209,8 @@
         spark: candles.slice(-20).map((c) => c.close),
         newsBoost: 0,
         newsTicks: 0,
+        newsDuration: 1,
+        activeNewsText: '',
         momentum: 0,
         regime: 'normal',
         regimeTicks: 0,
@@ -406,6 +408,7 @@
         low: cc.low,
         close: cc.close,
         volume: cc.volume,
+        newsMarker: cc.newsMarker || null,
       });
       if (s.candles.length > 90) s.candles.shift();
       s.currentCandle = {
@@ -415,6 +418,7 @@
         close: s.price,
         volume: 0,
         ticks: 0,
+        newsMarker: null,
       };
     }
 
@@ -428,10 +432,15 @@
     const ev = NEWS_EVENTS[Math.floor(Math.random() * NEWS_EVENTS.length)];
     state.marketSentiment = Math.max(-100, Math.min(100, state.marketSentiment + ev.sentiment));
 
+    let firstAffected = null;
     for (const s of state.stocks) {
       if (ev.sector === 'ALL' || ev.sector === s.sector) {
+        if (!firstAffected) firstAffected = s;
         s.newsBoost = ev.impact;
         s.newsTicks = ev.duration;
+        s.newsDuration = ev.duration;
+        s.activeNewsText = ev.text;
+        s.currentCandle.newsMarker = { type: ev.type, text: ev.text };
       }
     }
 
@@ -450,17 +459,33 @@
       }, 4500);
     }
 
+    const targetStockId = ev.sector === 'ALL' ? null : firstAffected?.id || null;
+    const targetLabel = ev.sector === 'ALL' ? '全市场' : firstAffected?.name || ev.sector;
     showToast(`${ev.type === 'bull' ? '🔥 突发利好' : '💥 突发利空'}：${ev.text}`, ev.type === 'bull' ? 'up' : 'down');
-    addNewsLog(ev.text, ev.type);
+    addNewsLog(ev.text, ev.type, targetStockId, targetLabel);
     AudioFX.play('news');
   }
 
-  function addNewsLog(text, type = 'warn') {
+  function addNewsLog(text, type = 'warn', targetStockId = null, targetLabel = '') {
     const logEl = document.getElementById('news-log');
     if (!logEl) return;
     const item = document.createElement('div');
-    item.className = `news-log-item ${type}`;
-    item.innerHTML = `<div class="news-log-time">第${state.day}天 ${getGameTimeStr()}</div><div>${text}</div>`;
+    item.className = `news-log-item ${type}${targetStockId ? ' clickable' : ''}`;
+    const pillHtml = targetLabel ? `<span class="news-stock-pill">${targetStockId ? '查看 ' : ''}${targetLabel}</span>` : '';
+    item.innerHTML = `
+      <div class="news-log-meta">
+        <span class="news-log-time">第${state.day}天 ${getGameTimeStr()}</span>
+        ${pillHtml}
+      </div>
+      <div>${text}</div>
+    `;
+    if (targetStockId) {
+      item.addEventListener('click', () => {
+        state.activeStockId = targetStockId;
+        document.getElementById('limit-price-input').value = getActiveStock().price.toFixed(2);
+        renderAll();
+      });
+    }
     logEl.prepend(item);
     while (logEl.children.length > 25) {
       logEl.removeChild(logEl.lastChild);
@@ -954,6 +979,20 @@
     const cc = s.currentCandle;
     document.getElementById('chart-ohlc').textContent =
       `今开:${s.openPrice.toFixed(2)} 最高:${s.dayHigh.toFixed(2)} 最低:${s.dayLow.toFixed(2)} 现量:${cc.volume}`;
+
+    const catEl = document.getElementById('chart-catalyst');
+    if (catEl) {
+      if (s.newsTicks > 0 && s.activeNewsText) {
+        const isBull = s.newsBoost >= 0;
+        catEl.className = `chart-catalyst ${isBull ? 'bull' : 'bear'}`;
+        document.getElementById('catalyst-badge').textContent = isBull ? '🔥 利好催化中' : '💥 利空压制中';
+        document.getElementById('catalyst-text').textContent = s.activeNewsText;
+        const pct = Math.max(5, Math.min(100, Math.round((s.newsTicks / (s.newsDuration || 10)) * 100)));
+        document.getElementById('catalyst-progress').style.width = `${pct}%`;
+      } else {
+        catEl.className = 'chart-catalyst hidden';
+      }
+    }
   }
 
   function renderChart() {
@@ -1058,6 +1097,22 @@
       ctx.globalAlpha = 0.45;
       ctx.fillRect(cx - candleW / 2, volTop + volHeight - vh, candleW, vh);
       ctx.globalAlpha = 1;
+
+      // News event marker on candle
+      if (c.newsMarker) {
+        const isBull = c.newsMarker.type === 'bull';
+        const markerY = isBull ? Math.max(padTop + 10, yForPrice(c.high) - 10) : Math.min(padTop + priceHeight - 6, yForPrice(c.low) + 12);
+        ctx.fillStyle = isBull ? upColor : downColor;
+        ctx.beginPath();
+        ctx.arc(cx, markerY, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(isBull ? '利' : '空', cx, markerY + 3);
+        ctx.textAlign = 'left';
+        ctx.font = '11px JetBrains Mono, monospace';
+      }
     });
 
     // MA5 & MA10
@@ -1094,10 +1149,14 @@
       ctx.setLineDash([]);
 
       tooltip.classList.remove('hidden');
+      const newsLine = hc.newsMarker
+        ? `<div style="margin-top:3px;color:${hc.newsMarker.type === 'bull' ? '#fca5a5' : '#6ee7b7'};max-width:240px;">📰 ${hc.newsMarker.text}</div>`
+        : '';
       tooltip.innerHTML = `
         <div class="mono">开: ${hc.open.toFixed(2)} &nbsp; 高: ${hc.high.toFixed(2)}</div>
         <div class="mono">低: ${hc.low.toFixed(2)} &nbsp; 收: ${hc.close.toFixed(2)}</div>
         <div class="mono">量: ${hc.volume}</div>
+        ${newsLine}
       `;
     } else {
       tooltip.classList.add('hidden');

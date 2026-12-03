@@ -424,19 +424,46 @@ body {
 .news-log-item {
   background: var(--bg-card);
   border-left: 3px solid var(--text-dim);
-  padding: 6px 8px;
-  border-radius: 4px;
+  padding: 7px 9px;
+  border-radius: 5px;
   font-size: 11.5px;
+  transition: background 0.15s, transform 0.1s;
 }
 
-.news-log-item.bull { border-left-color: var(--up); }
-.news-log-item.bear { border-left-color: var(--down); }
+.news-log-item.clickable {
+  cursor: pointer;
+}
+
+.news-log-item.clickable:hover {
+  background: var(--bg-hover);
+  transform: translateX(2px);
+}
+
+.news-log-item.bull { border-left-color: var(--up); background: rgba(239, 68, 68, 0.06); }
+.news-log-item.bear { border-left-color: var(--down); background: rgba(16, 185, 129, 0.06); }
 .news-log-item.warn { border-left-color: var(--warn); }
+
+.news-log-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 3px;
+}
 
 .news-log-time {
   font-size: 10px;
   color: var(--text-dim);
-  margin-bottom: 2px;
+}
+
+.news-stock-pill {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgba(59, 130, 246, 0.18);
+  color: #93c5fd;
+  white-space: nowrap;
 }
 
 /* Center Column */
@@ -543,6 +570,66 @@ body {
   background: var(--bg-hover);
   color: var(--text-main);
   font-weight: 600;
+}
+
+.chart-catalyst {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.chart-catalyst.bull {
+  background: rgba(239, 68, 68, 0.14);
+  color: #fecaca;
+}
+
+.chart-catalyst.bear {
+  background: rgba(16, 185, 129, 0.14);
+  color: #a7f3d0;
+}
+
+.catalyst-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.chart-catalyst.bull .catalyst-badge {
+  background: var(--up);
+  color: #fff;
+}
+
+.chart-catalyst.bear .catalyst-badge {
+  background: var(--down);
+  color: #fff;
+}
+
+.catalyst-text {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.catalyst-progress-wrap {
+  width: 72px;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 3px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.catalyst-progress {
+  height: 100%;
+  background: currentColor;
+  transition: width 0.3s linear;
 }
 
 .canvas-container {

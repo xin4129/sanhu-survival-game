@@ -681,9 +681,6 @@
 
   function getPosPnl(pos, currentPrice) {
     const entry = pos.entryPrice ?? pos.avgCost;
-    if (pos.side === 'short') {
-      return (entry - currentPrice) * pos.shares;
-    }
     return (currentPrice - entry) * pos.shares;
   }
 
@@ -813,58 +810,11 @@
   function executeBuy(stock, shares) {
     if (state.gameOver) return false;
     if (shares <= 0 || shares % 100 !== 0) {
-      showToast('交易股数必须是 100 的整数倍（1手=100股）', 'warn');
+      showToast('买入股数必须是 100 的整数倍（1手=100股）', 'warn');
       return false;
     }
 
     const pos = state.positions[stock.id];
-    // If holding a short position, buying closes the short
-    if (pos && pos.shares > 0 && pos.side === 'short') {
-      if (stock.limitStatus === 1) {
-        showToast(`${stock.name} 已涨停封板，无法买回平空！`, 'warn');
-        return false;
-      }
-      const closeShares = Math.min(shares, pos.shares);
-      const ratio = closeShares / pos.shares;
-      const closeMargin = (pos.margin ?? pos.shares * pos.entryPrice) * ratio;
-      const entry = pos.entryPrice ?? pos.avgCost;
-      const grossPnl = (entry - stock.price) * closeShares;
-      const fee = Math.max(5, stock.price * closeShares * COMMISSION_RATE);
-      const realizedPnl = grossPnl - fee;
-
-      state.cash += closeMargin + realizedPnl;
-      pos.shares -= closeShares;
-      pos.margin = (pos.margin ?? 0) - closeMargin;
-      if (pos.shares <= 0) delete state.positions[stock.id];
-
-      state.totalTrades++;
-      if (realizedPnl > 0) {
-        state.winTrades++;
-        state.sanity = Math.min(100, state.sanity + 4);
-      } else {
-        state.sanity = Math.max(0, state.sanity - 5);
-      }
-
-      state.history.unshift({
-        time: `D${state.day} ${getGameTimeStr()}`,
-        stockName: stock.name,
-        side: '平空',
-        price: stock.price,
-        shares: closeShares,
-        amount: closeMargin + realizedPnl,
-        pnl: realizedPnl,
-      });
-      if (state.history.length > 60) state.history.pop();
-
-      unlockAchievement('first_trade');
-      AudioFX.play('buy');
-      const pnlText = `${realizedPnl >= 0 ? '+' : ''}${formatMoney(realizedPnl)}`;
-      showToast(`平空 ${stock.name} ${closeShares} 股，盈亏 ${pnlText}`, realizedPnl >= 0 ? 'up' : 'down');
-      renderAll();
-      return true;
-    }
-
-    // Otherwise open/add Long position
     if (stock.limitStatus === 1) {
       showToast(`${stock.name} 已涨停封板，买盘排队中无法买入！`, 'warn');
       return false;
@@ -924,111 +874,58 @@
 
   function executeSell(stock, shares) {
     if (state.gameOver) return false;
-    if (shares <= 0 || shares % 100 !== 0) {
-      showToast('交易股数必须是 100 的整数倍（1手=100股）', 'warn');
-      return false;
-    }
-
     const pos = state.positions[stock.id];
-    // If holding a long position, sell closes the long
-    if (pos && pos.shares > 0 && pos.side !== 'short') {
-      if (shares > pos.shares) {
-        showToast(`可卖股数不足（当前多头持仓 ${pos.shares} 股）`, 'warn');
-        return false;
-      }
-      if (stock.limitStatus === -1) {
-        showToast(`${stock.name} 已跌停封死，卖盘积压无法成交！`, 'warn');
-        return false;
-      }
-
-      const ratio = shares / pos.shares;
-      const entry = pos.entryPrice ?? pos.avgCost;
-      const closeMargin = (pos.margin ?? pos.shares * entry) * ratio;
-      const gross = stock.price * shares;
-      const fee = Math.max(5, gross * COMMISSION_RATE) + gross * STAMP_TAX_RATE;
-      const grossPnl = (stock.price - entry) * shares;
-      const realizedPnl = grossPnl - fee;
-
-      state.cash += closeMargin + realizedPnl;
-      pos.shares -= shares;
-      pos.margin = (pos.margin ?? 0) - closeMargin;
-      const wasDipBuy = pos.boughtOnDip;
-      if (pos.shares <= 0) delete state.positions[stock.id];
-
-      state.totalTrades++;
-      if (realizedPnl > 0) {
-        state.winTrades++;
-        state.sanity = Math.min(100, state.sanity + 4);
-        if (wasDipBuy) unlockAchievement('dip_buyer');
-      } else {
-        state.sanity = Math.max(0, state.sanity - 5);
-      }
-
-      state.history.unshift({
-        time: `D${state.day} ${getGameTimeStr()}`,
-        stockName: stock.name,
-        side: '卖出',
-        price: stock.price,
-        shares,
-        amount: closeMargin + realizedPnl,
-        pnl: realizedPnl,
-      });
-      if (state.history.length > 60) state.history.pop();
-
-      unlockAchievement('first_trade');
-      AudioFX.play('sell');
-      const pnlText = `${realizedPnl >= 0 ? '+' : ''}${formatMoney(realizedPnl)}`;
-      showToast(`卖出 ${stock.name} ${shares} 股，盈亏 ${pnlText}`, realizedPnl >= 0 ? 'up' : 'down');
-      renderAll();
-      return true;
+    if (!pos || pos.shares <= 0) {
+      showToast(`当前没有 ${stock.name} 的持仓`, 'warn');
+      return false;
     }
-
-    // Otherwise open/add Short position
+    if (shares <= 0 || shares > pos.shares) {
+      showToast(`可卖股数不足（当前持仓 ${pos.shares} 股）`, 'warn');
+      return false;
+    }
     if (stock.limitStatus === -1) {
-      showToast(`${stock.name} 已跌停封死，无法融券做空！`, 'warn');
+      showToast(`${stock.name} 已跌停封死，卖盘积压无法成交！`, 'warn');
       return false;
     }
 
-    const lev = state.leverage || 1;
+    const ratio = shares / pos.shares;
+    const entry = pos.entryPrice ?? pos.avgCost;
+    const closeMargin = (pos.margin ?? pos.shares * entry) * ratio;
     const gross = stock.price * shares;
-    const marginNeeded = gross / lev;
     const fee = Math.max(5, gross * COMMISSION_RATE) + gross * STAMP_TAX_RATE;
-    const totalCost = marginNeeded + fee;
+    const grossPnl = (stock.price - entry) * shares;
+    const realizedPnl = grossPnl - fee;
 
-    if (totalCost > state.cash) {
-      showToast(`可用资金不足！做空需要保证金+税费 ${formatMoney(totalCost)}`, 'warn');
-      return false;
+    state.cash += closeMargin + realizedPnl;
+    pos.shares -= shares;
+    pos.margin = (pos.margin ?? 0) - closeMargin;
+    const wasDipBuy = pos.boughtOnDip;
+    if (pos.shares <= 0) delete state.positions[stock.id];
+
+    state.totalTrades++;
+    if (realizedPnl > 0) {
+      state.winTrades++;
+      state.sanity = Math.min(100, state.sanity + 4);
+      if (wasDipBuy) unlockAchievement('dip_buyer');
+    } else {
+      state.sanity = Math.max(0, state.sanity - 5);
     }
-
-    state.cash -= totalCost;
-    const prev = pos && pos.side === 'short' ? pos : { side: 'short', shares: 0, entryPrice: 0, margin: 0, leverage: lev };
-    const newShares = prev.shares + shares;
-    const newEntry = (prev.shares * prev.entryPrice + gross) / newShares;
-
-    state.positions[stock.id] = {
-      side: 'short',
-      shares: newShares,
-      entryPrice: newEntry,
-      avgCost: newEntry,
-      margin: prev.margin + marginNeeded,
-      leverage: Math.max(prev.leverage || 1, lev),
-      boughtOnDip: false,
-    };
 
     state.history.unshift({
       time: `D${state.day} ${getGameTimeStr()}`,
       stockName: stock.name,
-      side: `做空${lev}x`,
+      side: '卖出',
       price: stock.price,
       shares,
-      amount: -totalCost,
-      pnl: null,
+      amount: closeMargin + realizedPnl,
+      pnl: realizedPnl,
     });
     if (state.history.length > 60) state.history.pop();
 
     unlockAchievement('first_trade');
     AudioFX.play('sell');
-    showToast(`融券做空(${lev}x) ${stock.name} ${shares} 股 @ ${formatMoney(stock.price)}`, 'down');
+    const pnlText = `${realizedPnl >= 0 ? '+' : ''}${formatMoney(realizedPnl)}`;
+    showToast(`卖出 ${stock.name} ${shares} 股，盈亏 ${pnlText}`, realizedPnl >= 0 ? 'up' : 'down');
     renderAll();
     return true;
   }
@@ -1829,22 +1726,10 @@
 
     const buyLabel = document.getElementById('btn-buy-label');
     const sellLabel = document.getElementById('btn-sell-label');
-    if (pos && pos.shares > 0 && pos.side === 'short') {
-      if (buyLabel) buyLabel.textContent = '买回 / 平空';
-      if (sellLabel) sellLabel.textContent = lev > 1 ? `加空 (${lev}x)` : '加空';
-      document.getElementById('max-buy-hint').textContent = `可平 ${pos.shares} 股`;
-      document.getElementById('max-sell-hint').textContent = `可空 ${Math.max(0, maxOpen)} 股`;
-    } else if (pos && pos.shares > 0) {
-      if (buyLabel) buyLabel.textContent = lev > 1 ? `加仓做多 (${lev}x)` : '买入 / 做多';
-      if (sellLabel) sellLabel.textContent = '卖出 / 平仓';
-      document.getElementById('max-buy-hint').textContent = `可买 ${Math.max(0, maxOpen)} 股`;
-      document.getElementById('max-sell-hint').textContent = `可卖 ${pos.shares} 股`;
-    } else {
-      if (buyLabel) buyLabel.textContent = lev > 1 ? `做多 (${lev}x)` : '买入 / 做多';
-      if (sellLabel) sellLabel.textContent = lev > 1 ? `做空 (${lev}x)` : '融券做空';
-      document.getElementById('max-buy-hint').textContent = `可多 ${Math.max(0, maxOpen)} 股`;
-      document.getElementById('max-sell-hint').textContent = `可空 ${Math.max(0, maxOpen)} 股`;
-    }
+    if (buyLabel) buyLabel.textContent = lev > 1 ? `做多 (${lev}x)` : '买入 / 做多';
+    if (sellLabel) sellLabel.textContent = '卖出 / 平仓';
+    document.getElementById('max-buy-hint').textContent = `可买 ${Math.max(0, maxOpen)} 股`;
+    document.getElementById('max-sell-hint').textContent = `可卖 ${pos ? pos.shares : 0} 股`;
   }
 
   function renderBottomTabs() {
@@ -1869,9 +1754,8 @@
           const pnl = getPosPnl(pos, s.price);
           const pnlPct = (pnl / (margin || 1)) * 100;
           const cls = pnl >= 0 ? 'up' : 'down';
-          const isShort = pos.side === 'short';
           const lev = pos.leverage || 1;
-          const sideBadge = `<span class="side-badge ${isShort ? 'short' : 'long'}">${isShort ? '空' : '多'}${lev > 1 ? ` ${lev}x` : ''}</span>`;
+          const sideBadge = lev > 1 ? `<span class="side-badge long">杠杆 ${lev}x</span>` : '';
           return `
             <tr>
               <td><strong>${s.name}</strong>${sideBadge} <span class="hint mono">${s.id}</span></td>
@@ -1882,28 +1766,15 @@
               <td class="mono ${cls}">${pnl >= 0 ? '+' : ''}${formatMoney(pnl)} (${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(2)}%)</td>
               <td>
                 <div class="pos-actions-wrap">
-                  ${
-                    isShort
-                      ? `<button class="mini-action-btn sell" data-close-short="${s.id}">平空</button>`
-                      : `<button class="mini-action-btn" data-tp="${s.id}" title="在当前价+5%挂止盈单">+5%止盈</button>
-                         <button class="mini-action-btn" data-sl="${s.id}" title="在当前价-3%挂止损单">-3%止损</button>
-                         <button class="mini-action-btn sell" data-sell-all="${s.id}">清仓</button>`
-                  }
+                  <button class="mini-action-btn" data-tp="${s.id}" title="在当前价+5%挂止盈单">+5%止盈</button>
+                  <button class="mini-action-btn" data-sl="${s.id}" title="在当前价-3%挂止损单">-3%止损</button>
+                  <button class="mini-action-btn sell" data-sell-all="${s.id}">清仓</button>
                 </div>
               </td>
             </tr>
           `;
         })
         .join('');
-
-      posTbody.querySelectorAll('[data-close-short]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const id = btn.getAttribute('data-close-short');
-          const s = state.stocks.find((x) => x.id === id);
-          const pos = state.positions[id];
-          if (s && pos) executeBuy(s, pos.shares);
-        });
-      });
 
       posTbody.querySelectorAll('[data-tp]').forEach((btn) => {
         btn.addEventListener('click', () => {

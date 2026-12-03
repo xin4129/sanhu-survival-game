@@ -153,6 +153,7 @@
         <div class="panel bottom-panel">
           <div class="bottom-tabs">
             <button class="bottom-tab active" data-tab="positions">当前持仓 (<span id="pos-count">0</span>)</button>
+            <button class="bottom-tab" data-tab="options">期权持仓 (<span id="opt-count">0</span>)</button>
             <button class="bottom-tab" data-tab="orders">条件委托 (<span id="order-count">0</span>)</button>
             <button class="bottom-tab" data-tab="history">成交记录 (<span id="hist-count">0</span>)</button>
             <button class="bottom-tab" data-tab="achievements">散户成就 (<span id="ach-count">0</span>/8)</button>
@@ -175,6 +176,25 @@
                 <tbody id="positions-tbody"></tbody>
               </table>
               <div id="positions-empty" class="empty-state">暂无持仓，快去右侧下单抄底或追涨吧！</div>
+            </div>
+
+            <div id="tab-options" class="tab-pane">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>标的</th>
+                    <th>合约</th>
+                    <th>行权基准价</th>
+                    <th>权利金</th>
+                    <th>当前估值</th>
+                    <th>浮动盈亏</th>
+                    <th>剩余时间</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="options-tbody"></tbody>
+              </table>
+              <div id="options-empty" class="empty-state">暂无期权合约，可在右侧切换「⚡ 期权」以小博大！</div>
             </div>
 
             <div id="tab-orders" class="tab-pane">
@@ -243,42 +263,87 @@
         </div>
 
         <div class="trade-form">
-          <div class="order-type-tabs">
-            <button class="otype-btn active" data-otype="market">市价秒成交</button>
+          <div class="order-type-tabs three-cols">
+            <button class="otype-btn active" data-otype="market">市价成交</button>
             <button class="otype-btn" data-otype="limit">条件挂单</button>
+            <button class="otype-btn" data-otype="option">⚡ 期权</button>
           </div>
 
-          <div id="limit-price-group" class="form-row hidden">
-            <label for="limit-price-input">触发价格 (¥)</label>
-            <input type="number" id="limit-price-input" step="0.01" min="0.01" />
-          </div>
+          <div id="stock-order-panel">
+            <div class="leverage-row">
+              <span class="hint">杠杆倍数</span>
+              <div class="lev-btns">
+                <button class="lev-btn active" data-lev="1">1x现货</button>
+                <button class="lev-btn" data-lev="2">2x杠杆</button>
+                <button class="lev-btn" data-lev="5">5x高倍</button>
+              </div>
+            </div>
 
-          <div class="form-row">
-            <label for="trade-shares-input">
-              交易股数 <span class="hint">(100股=1手)</span>
-            </label>
-            <div class="shares-input-wrap">
-              <input type="number" id="trade-shares-input" step="100" min="100" value="500" />
-              <span id="est-amount" class="est-amount mono">≈ ¥24,250</span>
+            <div id="limit-price-group" class="form-row hidden">
+              <label for="limit-price-input">触发价格 (¥)</label>
+              <input type="number" id="limit-price-input" step="0.01" min="0.01" />
+            </div>
+
+            <div class="form-row">
+              <label for="trade-shares-input">
+                交易股数 <span class="hint" id="margin-hint">保证金 ≈ ¥24,250</span>
+              </label>
+              <div class="shares-input-wrap">
+                <input type="number" id="trade-shares-input" step="100" min="100" value="500" />
+                <span id="est-amount" class="est-amount mono">市值 ¥24,250</span>
+              </div>
+            </div>
+
+            <div class="quick-pct-row">
+              <button class="pct-btn" data-pct="0.25">1/4仓</button>
+              <button class="pct-btn" data-pct="0.5">1/2仓</button>
+              <button class="pct-btn" data-pct="0.75">3/4仓</button>
+              <button class="pct-btn" data-pct="1">全仓</button>
+            </div>
+
+            <div class="trade-actions">
+              <button id="btn-buy" class="btn-trade btn-buy">
+                <span class="btn-main" id="btn-buy-label">买入 / 做多</span>
+                <span id="max-buy-hint" class="btn-sub">可买 0 股</span>
+              </button>
+              <button id="btn-sell" class="btn-trade btn-sell">
+                <span class="btn-main" id="btn-sell-label">卖出 / 做空</span>
+                <span id="max-sell-hint" class="btn-sub">可卖/空 0 股</span>
+              </button>
             </div>
           </div>
 
-          <div class="quick-pct-row">
-            <button class="pct-btn" data-pct="0.25">1/4仓</button>
-            <button class="pct-btn" data-pct="0.5">1/2仓</button>
-            <button class="pct-btn" data-pct="0.75">3/4仓</button>
-            <button class="pct-btn" data-pct="1">全仓</button>
-          </div>
+          <div id="option-order-panel" class="hidden">
+            <div class="form-row">
+              <label>合约期限（高赔率，亏损仅限权利金）</label>
+              <div class="opt-expiry-row">
+                <button class="exp-btn active" data-exp="1">当日末日轮 (25x)</button>
+                <button class="exp-btn" data-exp="3">3日合约 (14x)</button>
+              </div>
+            </div>
 
-          <div class="trade-actions">
-            <button id="btn-buy" class="btn-trade btn-buy">
-              <span class="btn-main">买入 / 做多</span>
-              <span id="max-buy-hint" class="btn-sub">可买 0 股</span>
-            </button>
-            <button id="btn-sell" class="btn-trade btn-sell">
-              <span class="btn-main">卖出 / 平仓</span>
-              <span id="max-sell-hint" class="btn-sub">可卖 0 股</span>
-            </button>
+            <div class="form-row">
+              <label for="opt-premium-input">投入权利金 (¥)</label>
+              <input type="number" id="opt-premium-input" step="500" min="500" value="3000" />
+            </div>
+
+            <div class="quick-pct-row">
+              <button class="prem-btn" data-prem="1000">¥1,000</button>
+              <button class="prem-btn" data-prem="3000">¥3,000</button>
+              <button class="prem-btn" data-prem="5000">¥5,000</button>
+              <button class="prem-btn" data-prem="10000">¥10,000</button>
+            </div>
+
+            <div class="trade-actions">
+              <button id="btn-opt-call" class="btn-trade btn-buy">
+                <span class="btn-main">📈 买入看涨 Call</span>
+                <span class="btn-sub">大涨翻倍</span>
+              </button>
+              <button id="btn-opt-put" class="btn-trade btn-sell">
+                <span class="btn-main">📉 买入看跌 Put</span>
+                <span class="btn-sub">大跌暴赚</span>
+              </button>
+            </div>
           </div>
 
           <div class="fee-note">

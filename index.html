@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>散户生存战 — 实时股票交易模拟</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="theme-cn">
+  <div id="app">
+    <!-- Top Status & Control Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-badge">LIVE</span>
+        <h1>散户生存战</h1>
+        <span class="subtitle">REAL-TIME RETAIL SURVIVAL</span>
+      </div>
+
+      <div class="market-clock">
+        <div class="clock-item">
+          <span class="label">生存日</span>
+          <span id="day-display" class="value">第 1 天</span>
+        </div>
+        <div class="clock-item">
+          <span class="label">交易时间</span>
+          <span id="time-display" class="value mono">09:30:00</span>
+        </div>
+        <div class="clock-item">
+          <span class="label">房租/生活费</span>
+          <span id="expense-display" class="value warn">3天后 -¥2,500</span>
+        </div>
+      </div>
+
+      <div class="speed-controls">
+        <button id="btn-pause" class="speed-btn" data-speed="0" title="暂停行情 (Space)">⏸ 暂停</button>
+        <button class="speed-btn active" data-speed="1" title="正常速度">1x</button>
+        <button class="speed-btn" data-speed="2" title="2倍速">2x</button>
+        <button class="speed-btn" data-speed="5" title="5倍速">5x</button>
+      </div>
+
+      <div class="account-summary">
+        <div class="acc-item">
+          <span class="label">总资产</span>
+          <span id="total-assets" class="value mono">¥100,000.00</span>
+        </div>
+        <div class="acc-item">
+          <span class="label">可用资金</span>
+          <span id="available-cash" class="value mono">¥100,000.00</span>
+        </div>
+        <div class="acc-item">
+          <span class="label">总盈亏</span>
+          <span id="total-pnl" class="value mono">+¥0.00 (0.00%)</span>
+        </div>
+        <div class="acc-item sanity-box">
+          <span class="label">心态值 <span id="sanity-val">100</span>%</span>
+          <div class="sanity-bar-bg">
+            <div id="sanity-bar" class="sanity-bar" style="width: 100%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-color-mode" class="icon-btn" title="切换红涨绿跌 / 绿涨红跌">红涨绿跌</button>
+        <button id="btn-sound" class="icon-btn active" title="开关音效">🔊 音效</button>
+        <button id="btn-help" class="icon-btn" title="游戏规则">❓ 规则</button>
+        <button id="btn-restart" class="icon-btn danger" title="重新开始">↻ 重开</button>
+      </div>
+    </header>
+
+    <!-- Breaking News Ticker -->
+    <div class="news-ticker-bar">
+      <div class="news-tag">⚡ 实时快讯</div>
+      <div class="news-scroll-wrap">
+        <div id="news-ticker-text" class="news-ticker-text">
+          欢迎来到《散户生存战》！行情每秒都在实时波动，请紧盯盘面，低买高卖，活过30天并冲击百万资产！
+        </div>
+      </div>
+      <div id="market-sentiment" class="sentiment-badge neutral">市场情绪: 平稳</div>
+    </div>
+
+    <!-- Main Workspace Grid -->
+    <main class="workspace">
+      <!-- Left: Stock Watchlist -->
+      <aside class="panel watchlist-panel">
+        <div class="panel-header">
+          <h2>自选股行情</h2>
+          <span class="hint">点击切换标的</span>
+        </div>
+        <div id="stock-list" class="stock-list">
+          <!-- Populated by JS -->
+        </div>
+
+        <div class="panel-header sub-header">
+          <h2>新闻事件日志</h2>
+        </div>
+        <div id="news-log" class="news-log">
+          <!-- Populated by JS -->
+        </div>
+      </aside>
+
+      <!-- Center: Live Chart + Bottom Portfolio Tabs -->
+      <section class="center-column">
+        <div class="panel chart-panel">
+          <div class="chart-header">
+            <div class="stock-title-group">
+              <h2 id="active-stock-name">算力先锋</h2>
+              <span id="active-stock-code" class="stock-code">300888</span>
+              <span id="active-stock-tag" class="stock-tag">AI科技 · ±20%</span>
+              <span id="active-limit-badge" class="limit-badge hidden">涨停</span>
+            </div>
+            <div class="stock-price-group">
+              <span id="active-price" class="big-price mono">¥48.50</span>
+              <span id="active-change" class="big-change mono">+0.00 (+0.00%)</span>
+            </div>
+            <div class="chart-ohlc mono" id="chart-ohlc">
+              开: -- 高: -- 低: -- 收: -- 量: --
+            </div>
+            <div class="chart-mode-tabs">
+              <button class="chart-tab active" data-chart="kline">K线图</button>
+              <button class="chart-tab" data-chart="line">分时图</button>
+            </div>
+          </div>
+
+          <div class="canvas-container" id="canvas-container">
+            <canvas id="market-canvas"></canvas>
+            <div id="chart-tooltip" class="chart-tooltip hidden"></div>
+          </div>
+        </div>
+
+        <!-- Bottom Panel: Positions, Orders, History, Achievements -->
+        <div class="panel bottom-panel">
+          <div class="bottom-tabs">
+            <button class="bottom-tab active" data-tab="positions">当前持仓 (<span id="pos-count">0</span>)</button>
+            <button class="bottom-tab" data-tab="orders">条件委托 (<span id="order-count">0</span>)</button>
+            <button class="bottom-tab" data-tab="history">成交记录 (<span id="hist-count">0</span>)</button>
+            <button class="bottom-tab" data-tab="achievements">散户成就 (<span id="ach-count">0</span>/8)</button>
+          </div>
+          <div class="bottom-content">
+            <div id="tab-positions" class="tab-pane active">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>股票</th>
+                    <th>持仓(股)</th>
+                    <th>成本价</th>
+                    <th>现价</th>
+                    <th>市值</th>
+                    <th>浮动盈亏</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="positions-tbody"></tbody>
+              </table>
+              <div id="positions-empty" class="empty-state">暂无持仓，快去右侧下单抄底或追涨吧！</div>
+            </div>
+
+            <div id="tab-orders" class="tab-pane">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>股票</th>
+                    <th>类型</th>
+                    <th>触发价</th>
+                    <th>数量(股)</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="orders-tbody"></tbody>
+              </table>
+              <div id="orders-empty" class="empty-state">暂无挂单/止盈止损条件单</div>
+            </div>
+
+            <div id="tab-history" class="tab-pane">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>时间</th>
+                    <th>股票</th>
+                    <th>方向</th>
+                    <th>成交价</th>
+                    <th>数量</th>
+                    <th>金额/盈亏</th>
+                  </tr>
+                </thead>
+                <tbody id="history-tbody"></tbody>
+              </table>
+              <div id="history-empty" class="empty-state">暂无成交记录</div>
+            </div>
+
+            <div id="tab-achievements" class="tab-pane">
+              <div id="achievements-grid" class="achievements-grid"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Order Book + Trading Panel -->
+      <aside class="panel trade-panel">
+        <div class="panel-header">
+          <h2>五档盘口</h2>
+          <span class="hint mono" id="spread-display">价差: 0.01</span>
+        </div>
+        <div class="orderbook">
+          <div id="asks-list" class="ob-side asks"></div>
+          <div class="ob-mid">
+            <span id="ob-mid-price" class="mono">48.50</span>
+            <span class="ob-mid-label">最新价</span>
+          </div>
+          <div id="bids-list" class="ob-side bids"></div>
+        </div>
+
+        <div class="panel-header sub-header">
+          <h2>闪电下单</h2>
+          <span class="hint">T+0 实时成交</span>
+        </div>
+
+        <div class="trade-form">
+          <div class="order-type-tabs">
+            <button class="otype-btn active" data-otype="market">市价秒成交</button>
+            <button class="otype-btn" data-otype="limit">条件挂单</button>
+          </div>
+
+          <div id="limit-price-group" class="form-row hidden">
+            <label for="limit-price-input">触发价格 (¥)</label>
+            <input type="number" id="limit-price-input" step="0.01" min="0.01" />
+          </div>
+
+          <div class="form-row">
+            <label for="trade-shares-input">
+              交易股数 <span class="hint">(100股=1手)</span>
+            </label>
+            <div class="shares-input-wrap">
+              <input type="number" id="trade-shares-input" step="100" min="100" value="500" />
+              <span id="est-amount" class="est-amount mono">≈ ¥24,250</span>
+            </div>
+          </div>
+
+          <div class="quick-pct-row">
+            <button class="pct-btn" data-pct="0.25">1/4仓</button>
+            <button class="pct-btn" data-pct="0.5">1/2仓</button>
+            <button class="pct-btn" data-pct="0.75">3/4仓</button>
+            <button class="pct-btn" data-pct="1">全仓</button>
+          </div>
+
+          <div class="trade-actions">
+            <button id="btn-buy" class="btn-trade btn-buy">
+              <span class="btn-main">买入 / 做多</span>
+              <span id="max-buy-hint" class="btn-sub">可买 0 股</span>
+            </button>
+            <button id="btn-sell" class="btn-trade btn-sell">
+              <span class="btn-main">卖出 / 平仓</span>
+              <span id="max-sell-hint" class="btn-sub">可卖 0 股</span>
+            </button>
+          </div>
+
+          <div class="fee-note">
+            <span>手续费: 佣金0.03% + 卖出印花税0.05%</span>
+          </div>
+
+          <div class="trader-quote-box">
+            <div class="quote-title">💬 散户心声</div>
+            <div id="trader-quote" class="quote-text">“今天又是充满希望的一天，满仓干！”</div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Modal for Help / Game Over / Victory -->
+  <div id="modal-overlay" class="modal-overlay hidden">
+    <div class="modal-card">
+      <h2 id="modal-title">游戏规则</h2>
+      <div id="modal-body" class="modal-body"></div>
+      <div class="modal-footer">
+        <button id="modal-close-btn" class="btn-primary">继续交易</button>
+        <button id="modal-restart-btn" class="btn-secondary hidden">再来一局</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Toast Container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="game.js"></script>
+</body>
+</html>

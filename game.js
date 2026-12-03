@@ -83,6 +83,24 @@
     { text: '神秘国家队出手护盘，权重股尾盘异动拉升！', sector: 'ALL', impact: 0.007, duration: 10, sentiment: 18, type: 'bull' },
   ];
 
+  const RUMOR_EVENTS = [
+    {
+      initial: { text: '【小作文】网传算力先锋斩获海外百亿芯片大单，资金疯狂抢筹！', sector: 'AI科技', impact: 0.015, duration: 6, sentiment: 12, type: 'bull' },
+      debunk: { text: '【官方辟谣】算力先锋紧急公告：百亿大单传闻不属实，注意追高风险！', sector: 'AI科技', impact: -0.018, duration: 8, sentiment: -15, type: 'bear' },
+      delay: 7,
+    },
+    {
+      initial: { text: '【盘中传闻】市场传言绿能电池被某大厂剔除供应链，恐慌盘涌出！', sector: '新能源', impact: -0.014, duration: 6, sentiment: -10, type: 'bear' },
+      debunk: { text: '【官方澄清】绿能电池回应：与核心客户合作正常，订单饱满！', sector: '新能源', impact: 0.016, duration: 8, sentiment: 12, type: 'bull' },
+      delay: 7,
+    },
+    {
+      initial: { text: '【小作文】传闻ST翻身获神秘资本借壳重组，涨停板上封单激增！', sector: '重组概念', impact: 0.018, duration: 6, sentiment: 8, type: 'bull' },
+      debunk: { text: '【交易所问询】ST翻身澄清不存在重组计划，获利盘疯狂砸盘！', sector: '重组概念', impact: -0.022, duration: 8, sentiment: -12, type: 'bear' },
+      delay: 6,
+    },
+  ];
+
   const TRADER_QUOTES = {
     idle: [
       '“今天又是充满希望的一天，满仓干！”',
@@ -239,6 +257,7 @@
       winTrades: 0,
       maxAssets: INITIAL_CASH,
       minAssets: INITIAL_CASH,
+      pendingDebunks: [],
     };
   }
 
@@ -301,8 +320,19 @@
 
     state.tickInDay++;
 
+    // Process pending rumor debunks
+    if (Array.isArray(state.pendingDebunks) && state.pendingDebunks.length > 0) {
+      for (let i = state.pendingDebunks.length - 1; i >= 0; i--) {
+        state.pendingDebunks[i].ticksLeft--;
+        if (state.pendingDebunks[i].ticksLeft <= 0) {
+          const deb = state.pendingDebunks.splice(i, 1)[0];
+          applyNewsEvent(deb.event);
+        }
+      }
+    }
+
     // Random breaking news
-    if (Math.random() < 0.022) {
+    if (Math.random() < 0.024) {
       triggerRandomNews();
     }
 
@@ -429,7 +459,18 @@
   }
 
   function triggerRandomNews() {
+    if (Math.random() < 0.25) {
+      const r = RUMOR_EVENTS[Math.floor(Math.random() * RUMOR_EVENTS.length)];
+      applyNewsEvent(r.initial);
+      if (!Array.isArray(state.pendingDebunks)) state.pendingDebunks = [];
+      state.pendingDebunks.push({ ticksLeft: r.delay, event: r.debunk });
+      return;
+    }
     const ev = NEWS_EVENTS[Math.floor(Math.random() * NEWS_EVENTS.length)];
+    applyNewsEvent(ev);
+  }
+
+  function applyNewsEvent(ev) {
     state.marketSentiment = Math.max(-100, Math.min(100, state.marketSentiment + ev.sentiment));
 
     let firstAffected = null;
@@ -634,6 +675,9 @@
     else if (pnl > 50000) rank = '短线高手';
     else if (pnl > 0) rank = '稳健散户';
     else if (pnl < -50000) rank = '天台VIP';
+
+    updateCareerRecords(isWin, assets, parseFloat(pct), rank);
+    clearSavedState();
 
     showModal(
       title,
@@ -1236,6 +1280,7 @@
     ctx.stroke();
 
     // Average line (yellow)
+    const avgSeries = [];
     ctx.strokeStyle = '#f59e0b';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
@@ -1243,12 +1288,37 @@
     pts.forEach((pt, idx) => {
       cumSum += pt.price;
       const avg = cumSum / (idx + 1);
+      avgSeries.push(avg);
       const x = padLeft + (idx / Math.max(TICKS_PER_DAY, pts.length)) * chartW;
       const y = yForPrice(avg);
       if (idx === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     });
     ctx.stroke();
+
+    // Intraday crosshair tooltip
+    const tooltip = document.getElementById('chart-tooltip');
+    if (hoverIndex >= 0 && hoverIndex < pts.length) {
+      const hp = pts[hoverIndex].price;
+      const havg = avgSeries[hoverIndex];
+      const hpct = ((hp - s.prevClose) / s.prevClose) * 100;
+      const cx = padLeft + (hoverIndex / Math.max(TICKS_PER_DAY, pts.length)) * chartW;
+      ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(cx, padTop);
+      ctx.lineTo(cx, padTop + chartH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      tooltip.classList.remove('hidden');
+      tooltip.innerHTML = `
+        <div class="mono">现价: ¥${hp.toFixed(2)} (${hpct >= 0 ? '+' : ''}${hpct.toFixed(2)}%)</div>
+        <div class="mono" style="color:#f59e0b">均价: ¥${havg.toFixed(2)}</div>
+      `;
+    } else {
+      tooltip.classList.add('hidden');
+    }
   }
 
   function renderOrderBook() {
@@ -1345,12 +1415,34 @@
               <td class="mono">${formatMoney(mktVal)}</td>
               <td class="mono ${cls}">${pnl >= 0 ? '+' : ''}${formatMoney(pnl)} (${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(2)}%)</td>
               <td>
-                <button class="mini-action-btn sell" data-sell-all="${s.id}">一键清仓</button>
+                <div class="pos-actions-wrap">
+                  <button class="mini-action-btn" data-tp="${s.id}" title="在当前价+5%挂止盈单">+5%止盈</button>
+                  <button class="mini-action-btn" data-sl="${s.id}" title="在当前价-3%挂止损单">-3%止损</button>
+                  <button class="mini-action-btn sell" data-sell-all="${s.id}">清仓</button>
+                </div>
               </td>
             </tr>
           `;
         })
         .join('');
+
+      posTbody.querySelectorAll('[data-tp]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-tp');
+          const s = state.stocks.find((x) => x.id === id);
+          const pos = state.positions[id];
+          if (s && pos) placeConditionOrder(s, 'sell', round2(s.price * 1.05), pos.shares);
+        });
+      });
+
+      posTbody.querySelectorAll('[data-sl]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-sl');
+          const s = state.stocks.find((x) => x.id === id);
+          const pos = state.positions[id];
+          if (s && pos) placeConditionOrder(s, 'sell', round2(s.price * 0.97), pos.shares);
+        });
+      });
 
       posTbody.querySelectorAll('[data-sell-all]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -1437,6 +1529,8 @@
         </div>
       `;
     }).join('');
+
+    renderCareerRecords();
   }
 
   // ==================== UI HELPERS & EVENTS ====================
@@ -1615,17 +1709,22 @@
       }
     });
 
-    // Canvas hover crosshair
+    // Canvas hover crosshair (both K-line and Intraday)
     const canvas = document.getElementById('market-canvas');
     canvas.addEventListener('mousemove', (e) => {
-      if (state.chartMode !== 'kline') return;
       const rect = canvas.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const s = getActiveStock();
-      const total = s.candles.length + 1;
       const chartW = rect.width - 74;
-      const idx = Math.floor(((x - 10) / chartW) * total);
-      hoverIndex = idx >= 0 && idx < total ? idx : -1;
+      if (state.chartMode === 'kline') {
+        const total = s.candles.length + 1;
+        const idx = Math.floor(((x - 10) / chartW) * total);
+        hoverIndex = idx >= 0 && idx < total ? idx : -1;
+      } else {
+        const total = Math.max(TICKS_PER_DAY, s.intraday.length);
+        const idx = Math.round(((x - 10) / chartW) * total);
+        hoverIndex = idx >= 0 && idx < s.intraday.length ? idx : -1;
+      }
       renderChart();
     });
 
@@ -1654,6 +1753,58 @@
 
   // ==================== PERSISTENCE ====================
   const SAVE_KEY = 'sanhu_survival_v1';
+  const RECORD_KEY = 'sanhu_survival_records_v1';
+
+  function loadRecords() {
+    try {
+      const raw = localStorage.getItem(RECORD_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    return { gamesPlayed: 0, wins: 0, bestAssets: INITIAL_CASH, bestPct: 0, bestRank: '暂无' };
+  }
+
+  function updateCareerRecords(isWin, assets, pct, rank) {
+    try {
+      const rec = loadRecords();
+      rec.gamesPlayed += 1;
+      if (isWin) rec.wins += 1;
+      if (assets > rec.bestAssets) {
+        rec.bestAssets = assets;
+        rec.bestRank = rank;
+      }
+      if (pct > rec.bestPct) rec.bestPct = pct;
+      localStorage.setItem(RECORD_KEY, JSON.stringify(rec));
+    } catch (_) {}
+  }
+
+  function renderCareerRecords() {
+    const grid = document.getElementById('records-grid');
+    if (!grid) return;
+    const rec = loadRecords();
+    const winRate = rec.gamesPlayed > 0 ? ((rec.wins / rec.gamesPlayed) * 100).toFixed(1) : '0.0';
+    grid.innerHTML = `
+      <div class="record-card">
+        <div class="record-label">累计挑战局数</div>
+        <div class="record-val mono">${rec.gamesPlayed} 局</div>
+      </div>
+      <div class="record-card">
+        <div class="record-label">成功生存次数</div>
+        <div class="record-val mono up">${rec.wins} 次 (${winRate}%)</div>
+      </div>
+      <div class="record-card">
+        <div class="record-label">历史最高资产</div>
+        <div class="record-val mono">${formatMoney(rec.bestAssets)}</div>
+      </div>
+      <div class="record-card">
+        <div class="record-label">最佳单局收益率</div>
+        <div class="record-val mono ${rec.bestPct >= 0 ? 'up' : 'down'}">${rec.bestPct >= 0 ? '+' : ''}${rec.bestPct.toFixed(2)}%</div>
+      </div>
+      <div class="record-card">
+        <div class="record-label">最高散户称号</div>
+        <div class="record-val warn">${rec.bestRank}</div>
+      </div>
+    `;
+  }
 
   function saveGameState() {
     try {

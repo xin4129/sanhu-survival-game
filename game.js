@@ -761,8 +761,7 @@
 
   function getAvailableShares(stockId) {
     const pos = state.positions[stockId];
-    if (!pos) return 0;
-    return Math.max(0, pos.shares - (pos.todayBought || 0));
+    return pos ? pos.shares : 0;
   }
 
   function executeSell(stock, shares) {
@@ -1446,7 +1445,7 @@
           return `
             <tr>
               <td><strong>${s.name}</strong> <span class="hint mono">${s.id}</span></td>
-              <td class="mono">${pos.shares} / <span class="${available > 0 ? '' : 'warn'}">${available}</span></td>
+              <td class="mono">${pos.shares}</td>
               <td class="mono">¥${pos.avgCost.toFixed(2)}</td>
               <td class="mono ${cls}">¥${s.price.toFixed(2)}</td>
               <td class="mono">${formatMoney(mktVal)}</td>
@@ -1638,7 +1637,7 @@
         `
         <ul>
           <li><strong>实时波动</strong>：所有股票行情每秒自动跳动，支持 1x / 2x / 5x 加速与暂停（快捷键 <code>Space</code>）。</li>
-          <li><strong>A股 T+1 制度</strong>：当日买入的股票次日开盘后才能卖出（100股=1手）；主板 ±10%、创业板 ±20%、ST ±5%，涨停无法买入、跌停无法卖出！</li>
+          <li><strong>A股行情 · T+0 交易</strong>：当日买入即可当日卖出，随时做T冲浪（100股=1手）；主板 ±10%、创业板 ±20%、ST ±5%，涨停无法买入、跌停无法卖出！</li>
           <li><strong>生存压力</strong>：初始资金 <strong>¥100,000</strong>，每 3 天需缴纳 <strong>¥2,500</strong> 房租与生活费。</li>
           <li><strong>胜利条件</strong>：资产突破 <strong>¥1,000,000</strong>，或成功存活 <strong>30 天</strong>且保持盈利！</li>
           <li><strong>条件挂单</strong>：可切换“条件挂单”设置低吸买入、止盈或止损单，盘面到达价格自动触发。</li>

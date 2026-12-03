@@ -436,8 +436,21 @@
     }
 
     const tickerEl = document.getElementById('news-ticker-text');
+    const barEl = document.querySelector('.news-ticker-bar');
+    const tagEl = document.querySelector('.news-tag');
     if (tickerEl) tickerEl.textContent = ev.text;
+    if (tagEl) tagEl.textContent = ev.type === 'bull' ? '🔥 突发利好' : '💥 突发利空';
+    if (barEl) {
+      barEl.classList.remove('flash-bull', 'flash-bear');
+      void barEl.offsetWidth;
+      barEl.classList.add(ev.type === 'bull' ? 'flash-bull' : 'flash-bear');
+      setTimeout(() => {
+        barEl.classList.remove('flash-bull', 'flash-bear');
+        if (tagEl) tagEl.textContent = '⚡ 实时快讯';
+      }, 4500);
+    }
 
+    showToast(`${ev.type === 'bull' ? '🔥 突发利好' : '💥 突发利空'}：${ev.text}`, ev.type === 'bull' ? 'up' : 'down');
     addNewsLog(ev.text, ev.type);
     AudioFX.play('news');
   }
@@ -853,12 +866,16 @@
           : s.limitStatus === -1
           ? '<span class="limit-badge down-limit" style="font-size:9px;padding:1px 4px;">跌停</span>'
           : '';
+      const newsTag =
+        s.newsTicks > 0
+          ? `<span class="news-badge-hot ${s.newsBoost >= 0 ? 'bull' : 'bear'}">${s.newsBoost >= 0 ? '🔥利好' : '💥利空'}</span>`
+          : '';
 
       const item = document.createElement('div');
       item.className = `stock-item ${activeCls}`;
       item.innerHTML = `
         <div class="stock-item-left">
-          <div class="stock-item-name">${s.name} ${limitTag}</div>
+          <div class="stock-item-name">${s.name} ${limitTag} ${newsTag}</div>
           <div class="stock-item-code mono">${s.id} · ${s.sector}</div>
         </div>
         <div class="stock-item-right">

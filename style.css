@@ -217,10 +217,43 @@ body {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 5px 16px;
+  padding: 6px 16px;
   background: #0d1320;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
+  transition: background 0.3s, box-shadow 0.3s, border-color 0.3s;
+}
+
+.news-ticker-bar.flash-bull {
+  background: rgba(239, 68, 68, 0.22);
+  border-bottom-color: var(--up);
+  box-shadow: inset 0 0 18px rgba(239, 68, 68, 0.25);
+}
+
+.news-ticker-bar.flash-bear {
+  background: rgba(16, 185, 129, 0.22);
+  border-bottom-color: var(--down);
+  box-shadow: inset 0 0 18px rgba(16, 185, 129, 0.25);
+}
+
+.news-badge-hot {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+  animation: pulse 1s infinite;
+}
+
+.news-badge-hot.bull {
+  background: var(--up-bg);
+  color: var(--up);
+  border: 1px solid var(--up);
+}
+
+.news-badge-hot.bear {
+  background: var(--down-bg);
+  color: var(--down);
+  border: 1px solid var(--down);
 }
 
 .news-tag {

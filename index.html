@@ -75,6 +75,7 @@
           欢迎来到《散户生存战》！行情每秒都在实时波动，请紧盯盘面，低买高卖，活过30天并冲击百万资产！
         </div>
       </div>
+      <div id="sector-leader" class="sentiment-badge neutral">领涨: -- | 领跌: --</div>
       <div id="sse-index" class="sentiment-badge neutral mono">上证 3300.00 +0.00%</div>
       <div id="market-sentiment" class="sentiment-badge neutral">市场情绪: 平稳</div>
     </div>
@@ -84,8 +85,12 @@
       <!-- Left: Stock Watchlist -->
       <aside class="panel watchlist-panel">
         <div class="panel-header">
-          <h2>自选股行情</h2>
-          <span class="hint">点击切换标的</span>
+          <h2>自选股</h2>
+          <div class="watchlist-filters">
+            <button class="wf-btn active" data-wf="all">全部</button>
+            <button class="wf-btn" data-wf="held">持仓</button>
+            <button class="wf-btn" data-wf="top">涨幅榜</button>
+          </div>
         </div>
         <div id="stock-list" class="stock-list">
           <!-- Populated by JS -->
@@ -117,9 +122,16 @@
             <div class="chart-ohlc mono" id="chart-ohlc">
               开: -- 高: -- 低: -- 收: -- 量: --
             </div>
-            <div class="chart-mode-tabs">
-              <button class="chart-tab active" data-chart="kline">K线图</button>
-              <button class="chart-tab" data-chart="line">分时图</button>
+            <div class="chart-controls-right">
+              <div class="kline-zoom-tabs" id="kline-zoom-tabs" title="K线显示根数（也可在图上滚轮缩放）">
+                <button class="kz-btn" data-kz="30">30</button>
+                <button class="kz-btn active" data-kz="60">60</button>
+                <button class="kz-btn" data-kz="90">全部</button>
+              </div>
+              <div class="chart-mode-tabs">
+                <button class="chart-tab active" data-chart="kline">K线图</button>
+                <button class="chart-tab" data-chart="line">分时图</button>
+              </div>
             </div>
           </div>
 

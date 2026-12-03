@@ -310,6 +310,8 @@
       marketSentiment: 0, // -100 to +100
       activeStockId: stocks[0].id,
       chartMode: 'kline', // 'kline' | 'line'
+      watchlistFilter: 'all', // 'all' | 'held' | 'top'
+      klineCount: 60,
       orderType: 'market', // 'market' | 'limit'
       stocks,
       positions: {}, // stockId -> { shares, avgCost, boughtOnDip }
@@ -994,6 +996,19 @@
       sseEl.className = `sentiment-badge mono ${pctNum > 0 ? 'up' : pctNum < 0 ? 'down' : 'neutral'}`;
     }
 
+    // Sector leader & laggard
+    const leaderEl = document.getElementById('sector-leader');
+    if (leaderEl && state.stocks.length > 0) {
+      const sorted = [...state.stocks].sort(
+        (a, b) => (b.price - b.prevClose) / b.prevClose - (a.price - a.prevClose) / a.prevClose
+      );
+      const best = sorted[0];
+      const worst = sorted[sorted.length - 1];
+      const bPct = (((best.price - best.prevClose) / best.prevClose) * 100).toFixed(1);
+      const wPct = (((worst.price - worst.prevClose) / worst.prevClose) * 100).toFixed(1);
+      leaderEl.innerHTML = `领涨 <span class="up">${best.sector} ${bPct >= 0 ? '+' : ''}${bPct}%</span> | 领跌 <span class="down">${worst.sector} ${wPct >= 0 ? '+' : ''}${wPct}%</span>`;
+    }
+
     const daysUntilExpense = EXPENSE_INTERVAL_DAYS - ((state.day - 1) % EXPENSE_INTERVAL_DAYS);
     document.getElementById('expense-display').textContent = `${daysUntilExpense}天后 -¥${EXPENSE_AMOUNT.toLocaleString()}`;
 
@@ -1025,7 +1040,21 @@
     const listEl = document.getElementById('stock-list');
     listEl.innerHTML = '';
 
-    for (const s of state.stocks) {
+    let displayStocks = [...state.stocks];
+    if (state.watchlistFilter === 'held') {
+      displayStocks = displayStocks.filter((s) => state.positions[s.id] && state.positions[s.id].shares > 0);
+    } else if (state.watchlistFilter === 'top') {
+      displayStocks.sort(
+        (a, b) => (b.price - b.prevClose) / b.prevClose - (a.price - a.prevClose) / a.prevClose
+      );
+    }
+
+    if (displayStocks.length === 0) {
+      listEl.innerHTML = '<div class="empty-state" style="padding:18px 10px;">暂无持仓标的</div>';
+      return;
+    }
+
+    for (const s of displayStocks) {
       const diff = s.price - s.prevClose;
       const pct = (diff / s.prevClose) * 100;
       const cls = diff > 0 ? 'up' : diff < 0 ? 'down' : 'neutral';
@@ -1173,7 +1202,9 @@
 
   function drawKlineChart(ctx, w, h, upColor, downColor) {
     const s = getActiveStock();
-    const candles = [...s.candles, s.currentCandle];
+    const allCandles = [...s.candles, s.currentCandle];
+    const count = state.klineCount || 60;
+    const candles = allCandles.slice(-count);
     const padLeft = 10;
     const padRight = 64;
     const padTop = 14;
@@ -1430,33 +1461,73 @@
 
     let asksHtml = '';
     for (let i = 5; i >= 1; i--) {
-      const p = round2(s.price + i * step);
-      const vol = Math.floor(15 + Math.random() * 140);
-      const barW = Math.min(100, Math.round((vol / 160) * 100));
-      asksHtml += `
-        <div class="ob-row" data-price="${p}">
-          <div class="ob-bar" style="width:${barW}%"></div>
-          <span class="ob-label">卖${i}</span>
-          <span class="ob-price mono down">${p.toFixed(2)}</span>
-          <span class="ob-vol mono">${vol}</span>
-        </div>
-      `;
+      if (s.limitStatus === 1) {
+        asksHtml += `
+          <div class="ob-row">
+            <span class="ob-label">卖${i}</span>
+            <span class="ob-price mono neutral">--</span>
+            <span class="ob-vol mono">--</span>
+          </div>
+        `;
+      } else if (s.limitStatus === -1 && i === 1) {
+        const sealVol = Math.floor(15000 + Math.random() * 25000);
+        asksHtml += `
+          <div class="ob-row" data-price="${s.price.toFixed(2)}">
+            <div class="ob-bar" style="width:100%"></div>
+            <span class="ob-label">卖1</span>
+            <span class="ob-price mono down">${s.price.toFixed(2)}</span>
+            <span class="ob-vol mono down">封 ${sealVol}</span>
+          </div>
+        `;
+      } else {
+        const p = round2(s.price + i * step);
+        const vol = Math.floor(15 + Math.random() * 140);
+        const barW = Math.min(100, Math.round((vol / 160) * 100));
+        asksHtml += `
+          <div class="ob-row" data-price="${p}">
+            <div class="ob-bar" style="width:${barW}%"></div>
+            <span class="ob-label">卖${i}</span>
+            <span class="ob-price mono down">${p.toFixed(2)}</span>
+            <span class="ob-vol mono">${vol}</span>
+          </div>
+        `;
+      }
     }
     asksEl.innerHTML = asksHtml;
 
     let bidsHtml = '';
     for (let i = 1; i <= 5; i++) {
-      const p = Math.max(0.01, round2(s.price - i * step));
-      const vol = Math.floor(15 + Math.random() * 140);
-      const barW = Math.min(100, Math.round((vol / 160) * 100));
-      bidsHtml += `
-        <div class="ob-row" data-price="${p}">
-          <div class="ob-bar" style="width:${barW}%"></div>
-          <span class="ob-label">买${i}</span>
-          <span class="ob-price mono up">${p.toFixed(2)}</span>
-          <span class="ob-vol mono">${vol}</span>
-        </div>
-      `;
+      if (s.limitStatus === -1) {
+        bidsHtml += `
+          <div class="ob-row">
+            <span class="ob-label">买${i}</span>
+            <span class="ob-price mono neutral">--</span>
+            <span class="ob-vol mono">--</span>
+          </div>
+        `;
+      } else if (s.limitStatus === 1 && i === 1) {
+        const sealVol = Math.floor(15000 + Math.random() * 25000);
+        bidsHtml += `
+          <div class="ob-row" data-price="${s.price.toFixed(2)}">
+            <div class="ob-bar" style="width:100%"></div>
+            <span class="ob-label">买1</span>
+            <span class="ob-price mono up">${s.price.toFixed(2)}</span>
+            <span class="ob-vol mono up">封 ${sealVol}</span>
+          </div>
+        `;
+      } else {
+        const p = Math.max(0.01, round2(s.price - i * step));
+        const vol = Math.floor(15 + Math.random() * 140);
+        const barW = Math.min(100, Math.round((vol / 160) * 100));
+        bidsHtml += `
+          <div class="ob-row" data-price="${p}">
+            <div class="ob-bar" style="width:${barW}%"></div>
+            <span class="ob-label">买${i}</span>
+            <span class="ob-price mono up">${p.toFixed(2)}</span>
+            <span class="ob-vol mono">${vol}</span>
+          </div>
+        `;
+      }
     }
     bidsEl.innerHTML = bidsHtml;
 
@@ -1817,7 +1888,7 @@
       const s = getActiveStock();
       const chartW = rect.width - 74;
       if (state.chartMode === 'kline') {
-        const total = s.candles.length + 1;
+        const total = Math.min(s.candles.length + 1, state.klineCount || 60);
         const idx = Math.floor(((x - 10) / chartW) * total);
         hoverIndex = idx >= 0 && idx < total ? idx : -1;
       } else {
@@ -1826,6 +1897,41 @@
         hoverIndex = idx >= 0 && idx < s.intraday.length ? idx : -1;
       }
       renderChart();
+    });
+
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (state.chartMode !== 'kline') return;
+        e.preventDefault();
+        const cur = state.klineCount || 60;
+        state.klineCount = Math.max(20, Math.min(90, cur + (e.deltaY > 0 ? 10 : -10)));
+        document.querySelectorAll('.kz-btn').forEach((b) => {
+          b.classList.toggle('active', parseInt(b.dataset.kz, 10) === state.klineCount);
+        });
+        renderChart();
+      },
+      { passive: false }
+    );
+
+    // Watchlist filter buttons
+    document.querySelectorAll('.wf-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.wf-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.watchlistFilter = btn.dataset.wf;
+        renderWatchlist();
+      });
+    });
+
+    // K-line zoom buttons
+    document.querySelectorAll('.kz-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.kz-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.klineCount = parseInt(btn.dataset.kz, 10);
+        renderChart();
+      });
     });
 
     canvas.addEventListener('mouseleave', () => {

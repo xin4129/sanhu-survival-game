@@ -2,11 +2,11 @@
   'use strict';
 
   // ==================== CONFIG & DATA ====================
-  const INITIAL_CASH = 100000;
-  const TARGET_ASSETS = 1000000;
+  const INITIAL_CASH = 1000000;
+  const TARGET_ASSETS = 10000000;
   const MAX_DAYS = 30;
   const EXPENSE_INTERVAL_DAYS = 3;
-  const EXPENSE_AMOUNT = 2500;
+  const EXPENSE_AMOUNT = 25000;
   const TICKS_PER_DAY = 110; // ~50s per day at 1x
   const TICKS_PER_CANDLE = 6;
   const BASE_TICK_MS = 450;
@@ -195,12 +195,12 @@
   const ACHIEVEMENTS = [
     { id: 'first_trade', title: '初入股市', desc: '完成人生第一笔股票交易' },
     { id: 'limit_up', title: '打板客', desc: '持仓股票触及涨停板' },
-    { id: 'profit_10k', title: '小赚一笔', desc: '单局总资产突破 ¥115,000' },
-    { id: 'profit_200k', title: '翻倍神话', desc: '总资产突破 ¥200,000' },
+    { id: 'profit_10k', title: '小赚一笔', desc: '单局总资产突破 ¥1,150,000' },
+    { id: 'profit_200k', title: '翻倍神话', desc: '总资产突破 ¥2,000,000' },
     { id: 'dip_buyer', title: '黄金抄底', desc: '在单日跌幅超5%时果断买入并盈利平仓' },
     { id: 'survivor_10', title: '老韭菜', desc: '在市场中顽强存活超过 10 天' },
     { id: 'survivor_30', title: '不死鸟', desc: '成功存活完整个 30 天生存挑战' },
-    { id: 'millionaire', title: '游资大佬', desc: '总资产达到 ¥1,000,000' },
+    { id: 'millionaire', title: '游资大佬', desc: '总资产达到 ¥10,000,000' },
   ];
 
   // ==================== AUDIO SYNTH ====================
@@ -718,8 +718,8 @@
     if (assets > state.maxAssets) state.maxAssets = assets;
     if (assets < state.minAssets) state.minAssets = assets;
 
-    if (assets >= 115000) unlockAchievement('profit_10k');
-    if (assets >= 200000) unlockAchievement('profit_200k');
+    if (assets >= 1150000) unlockAchievement('profit_10k');
+    if (assets >= 2000000) unlockAchievement('profit_200k');
     if (assets >= TARGET_ASSETS) unlockAchievement('millionaire');
 
     const totalReturn = (assets - INITIAL_CASH) / INITIAL_CASH;
@@ -743,7 +743,7 @@
   function checkWinLoss() {
     const assets = getTotalAssets();
     if (assets >= TARGET_ASSETS) {
-      endGame(true, `恭喜！你在第 ${state.day} 天达成百万资产目标（${formatMoney(assets)}），成功晋升游资大佬！`);
+      endGame(true, `恭喜！你在第 ${state.day} 天达成千万资产目标（${formatMoney(assets)}），成功晋升游资大佬！`);
       return;
     }
     if (assets <= 500) {
@@ -778,9 +778,9 @@
     let title = isWin ? '🏆 生存挑战成功！' : '💀 散户生存失败';
     let rank = '合格韭菜';
     if (assets >= TARGET_ASSETS) rank = '游资传奇';
-    else if (pnl > 50000) rank = '短线高手';
+    else if (pnl > 500000) rank = '短线高手';
     else if (pnl > 0) rank = '稳健散户';
-    else if (pnl < -50000) rank = '天台VIP';
+    else if (pnl < -500000) rank = '天台VIP';
 
     updateCareerRecords(isWin, assets, parseFloat(pct), rank);
     clearSavedState();
@@ -1994,8 +1994,8 @@
         <ul>
           <li><strong>实时波动</strong>：所有股票行情每秒自动跳动，支持 1x / 2x / 5x 加速与暂停（快捷键 <code>Space</code>）。</li>
           <li><strong>A股行情 · T+0 交易</strong>：当日买入即可当日卖出，随时做T冲浪（100股=1手）；主板 ±10%、创业板 ±20%、ST ±5%，涨停无法买入、跌停无法卖出！</li>
-          <li><strong>生存压力</strong>：初始资金 <strong>¥100,000</strong>，每 3 天需缴纳 <strong>¥2,500</strong> 房租与生活费。</li>
-          <li><strong>胜利条件</strong>：资产突破 <strong>¥1,000,000</strong>，或成功存活 <strong>30 天</strong>且保持盈利！</li>
+          <li><strong>生存压力</strong>：初始资金 <strong>¥1,000,000</strong>，每 3 天需缴纳 <strong>¥25,000</strong> 房租与生活费。</li>
+          <li><strong>胜利条件</strong>：资产突破 <strong>¥10,000,000</strong>，或成功存活 <strong>30 天</strong>且保持盈利！</li>
           <li><strong>条件挂单</strong>：可切换“条件挂单”设置低吸买入、止盈或止损单，盘面到达价格自动触发。</li>
         </ul>
         `,
@@ -2011,7 +2011,7 @@
       state = createInitialState();
       document.getElementById('limit-price-input').value = getActiveStock().price.toFixed(2);
       setSpeed(1);
-      addNewsLog('新的一局开始！初始资金 ¥100,000，祝你在股海乘风破浪！', 'warn');
+      addNewsLog('新的一局开始！初始资金 ¥1,000,000，祝你在股海乘风破浪！', 'warn');
       renderAll();
     };
 
@@ -2223,7 +2223,7 @@
   }
 
   // ==================== PERSISTENCE ====================
-  const SAVE_KEY = 'sanhu_survival_v1';
+  const SAVE_KEY = 'sanhu_survival_v2';
   const RECORD_KEY = 'sanhu_survival_records_v1';
 
   function loadRecords() {
@@ -2348,7 +2348,7 @@
     addNewsLog(`已恢复第 ${state.day} 天交易进度，行情继续！`, 'warn');
     showToast(`💾 已自动恢复第 ${state.day} 天存档`, 'up');
   } else {
-    addNewsLog('欢迎来到《散户生存战》！行情实时波动，祝你早日实现百万小目标！', 'warn');
+    addNewsLog('欢迎来到《散户生存战》！行情实时波动，祝你早日实现千万小目标！', 'warn');
   }
   renderAll();
   setSpeed(state.speed > 0 ? state.speed : 1);
